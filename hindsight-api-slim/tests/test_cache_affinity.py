@@ -35,6 +35,7 @@ from hindsight_api.engine.llm_wrapper import LLMProvider, create_llm_provider
 from hindsight_api.engine.providers.nous_auth import NousAuthManager
 from hindsight_api.engine.providers.openai_compatible_headers import OPENAI_COMPATIBLE_USER_AGENT
 from hindsight_api.engine.providers.openai_compatible_llm import OpenAICompatibleLLM
+from hindsight_api.engine.providers.openai_responses_llm import OpenAIResponsesLLM
 
 _HEX32 = re.compile(r"\A[0-9a-f]{32}\Z")
 
@@ -591,7 +592,7 @@ async def test_end_to_end_failover_member_sends_the_affinity_header(clean_llm_en
 # ── Responses providers: openai-responses and chatgpt (#7459) ────────────────
 
 
-def _responses_llm(cache_affinity: str | None, **kwargs):
+def _responses_llm(cache_affinity: str | None, **kwargs) -> OpenAIResponsesLLM:
     kwargs.setdefault("base_url", "")
     llm = create_llm_provider(
         provider="openai-responses",
@@ -601,6 +602,7 @@ def _responses_llm(cache_affinity: str | None, **kwargs):
         cache_affinity=cache_affinity,
         **kwargs,
     )
+    assert isinstance(llm, OpenAIResponsesLLM)
     reply = SimpleNamespace(
         output_text="ok",
         output=[],
@@ -616,7 +618,7 @@ def _responses_llm(cache_affinity: str | None, **kwargs):
     return llm
 
 
-async def _responses_key(llm) -> str | None:
+async def _responses_key(llm: OpenAIResponsesLLM) -> str | None:
     await llm.call(messages=[{"role": "user", "content": "ping"}], max_retries=0)
     return llm._client.responses.create.call_args.kwargs.get(OPENAI_PROMPT_CACHE_KEY_PARAM)
 

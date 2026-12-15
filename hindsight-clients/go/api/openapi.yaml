@@ -2865,6 +2865,20 @@ paths:
           nullable: true
           type: string
         style: form
+      - description: "JSON-encoded score floors, same shape as recall's `min_scores`,\
+          \ e.g. `{\"semantic\":0.5}`. Only `semantic` (minimum vector similarity,\
+          \ 0-1) and `keyword` (minimum BM25 score) apply here, and each prunes only\
+          \ its own search arm: a page the other arm found still comes back. Page\
+          \ search runs no reranker, so `reranker` or `final` is a 400. Omit for no\
+          \ score filtering."
+        explode: true
+        in: query
+        name: min_scores
+        required: false
+        schema:
+          nullable: true
+          type: string
+        style: form
       - explode: false
         in: header
         name: authorization
@@ -3785,6 +3799,20 @@ paths:
           nullable: true
           type: string
         style: form
+      - description: "JSON-encoded score floors, same shape as recall's `min_scores`,\
+          \ e.g. `{\"semantic\":0.5}`. Only `semantic` (minimum vector similarity,\
+          \ 0-1) and `keyword` (minimum BM25 score) apply here, and each prunes only\
+          \ its own search arm: a page the other arm found still comes back. Page\
+          \ search runs no reranker, so `reranker` or `final` is a 400. Omit for no\
+          \ score filtering."
+        explode: true
+        in: query
+        name: min_scores
+        required: false
+        schema:
+          nullable: true
+          type: string
+        style: form
       - explode: false
         in: header
         name: authorization
@@ -3888,6 +3916,20 @@ paths:
         explode: true
         in: query
         name: tag_groups
+        required: false
+        schema:
+          nullable: true
+          type: string
+        style: form
+      - description: "JSON-encoded score floors, same shape as recall's `min_scores`,\
+          \ e.g. `{\"semantic\":0.5}`. Only `semantic` (minimum vector similarity,\
+          \ 0-1) and `keyword` (minimum BM25 score) apply here, and each prunes only\
+          \ its own search arm: a page the other arm found still comes back. Page\
+          \ search runs no reranker, so `reranker` or `final` is a 400. Omit for no\
+          \ score filtering."
+        explode: true
+        in: query
+        name: min_scores
         required: false
         schema:
           nullable: true
@@ -15676,20 +15718,24 @@ components:
     MentalModelSearchResponse:
       description: "Ranked mental model search results (BM25 + vector, RRF-fused)."
       example:
-        total: 6
+        total: 5
         results:
         - snippet: snippet
           score: 0.8008281904610115
+          semantic: 6.027456183070403
           source_query: source_query
           updated_at: updated_at
           name: name
           id: id
+          keyword: 1.4658129805029452
         - snippet: snippet
           score: 0.8008281904610115
+          semantic: 6.027456183070403
           source_query: source_query
           updated_at: updated_at
           name: name
           id: id
+          keyword: 1.4658129805029452
       properties:
         results:
           items:
@@ -15708,10 +15754,12 @@ components:
       example:
         snippet: snippet
         score: 0.8008281904610115
+        semantic: 6.027456183070403
         source_query: source_query
         updated_at: updated_at
         name: name
         id: id
+        keyword: 1.4658129805029452
       properties:
         id:
           title: Id
@@ -15733,6 +15781,12 @@ components:
             \ query, not how well its text matched, so it is only comparable within\
             \ one result set."
           title: Score
+          type: number
+        semantic:
+          nullable: true
+          type: number
+        keyword:
+          nullable: true
           type: number
         updated_at:
           nullable: true
@@ -16998,22 +17052,26 @@ components:
     PageSearchResponse:
       description: "Ranked page search results (BM25 + vector, RRF-fused)."
       example:
-        total: 6
+        total: 5
         results:
         - snippet: snippet
           score: 0.8008281904610115
+          semantic: 6.027456183070403
           source_query: source_query
           updated_at: updated_at
           name: name
           id: id
           mental_model_id: mental_model_id
+          keyword: 1.4658129805029452
         - snippet: snippet
           score: 0.8008281904610115
+          semantic: 6.027456183070403
           source_query: source_query
           updated_at: updated_at
           name: name
           id: id
           mental_model_id: mental_model_id
+          keyword: 1.4658129805029452
       properties:
         results:
           items:
@@ -17031,11 +17089,13 @@ components:
       example:
         snippet: snippet
         score: 0.8008281904610115
+        semantic: 6.027456183070403
         source_query: source_query
         updated_at: updated_at
         name: name
         id: id
         mental_model_id: mental_model_id
+        keyword: 1.4658129805029452
       properties:
         id:
           title: Id
@@ -17063,6 +17123,12 @@ components:
             \ not how well its text matched, so it is only comparable within one result\
             \ set."
           title: Score
+          type: number
+        semantic:
+          nullable: true
+          type: number
+        keyword:
+          nullable: true
           type: number
         updated_at:
           nullable: true

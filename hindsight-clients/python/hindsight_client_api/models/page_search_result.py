@@ -32,8 +32,10 @@ class PageSearchResult(BaseModel):
     source_query: Optional[StrictStr] = None
     snippet: StrictStr = Field(description="The page's opening text. A page whose body is still empty says so in words — 'No content yet.' — rather than coming back blank, so a caller can tell an unwritten page from a page whose snippet simply did not render. The marker is produced on the way out; the stored body stays empty and out of the search index.")
     score: Union[StrictFloat, StrictInt] = Field(description="Rank-fusion score in 0..1, where 1.0 means every search arm placed this page first. It reflects where the page ranked for this query, not how well its text matched, so it is only comparable within one result set.")
+    semantic: Optional[Union[StrictFloat, StrictInt]] = None
+    keyword: Optional[Union[StrictFloat, StrictInt]] = None
     updated_at: Optional[StrictStr] = None
-    __properties: ClassVar[List[str]] = ["id", "name", "mental_model_id", "source_query", "snippet", "score", "updated_at"]
+    __properties: ClassVar[List[str]] = ["id", "name", "mental_model_id", "source_query", "snippet", "score", "semantic", "keyword", "updated_at"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -84,6 +86,16 @@ class PageSearchResult(BaseModel):
         if self.source_query is None and "source_query" in self.model_fields_set:
             _dict['source_query'] = None
 
+        # set to None if semantic (nullable) is None
+        # and model_fields_set contains the field
+        if self.semantic is None and "semantic" in self.model_fields_set:
+            _dict['semantic'] = None
+
+        # set to None if keyword (nullable) is None
+        # and model_fields_set contains the field
+        if self.keyword is None and "keyword" in self.model_fields_set:
+            _dict['keyword'] = None
+
         # set to None if updated_at (nullable) is None
         # and model_fields_set contains the field
         if self.updated_at is None and "updated_at" in self.model_fields_set:
@@ -107,6 +119,8 @@ class PageSearchResult(BaseModel):
             "source_query": obj.get("source_query"),
             "snippet": obj.get("snippet"),
             "score": obj.get("score"),
+            "semantic": obj.get("semantic"),
+            "keyword": obj.get("keyword"),
             "updated_at": obj.get("updated_at")
         })
         return _obj

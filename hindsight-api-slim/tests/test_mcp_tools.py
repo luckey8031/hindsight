@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from hindsight_api.engine import page_markdown
 from hindsight_api.engine.memory_engine import KEEP_PARENT, DirectivePage, MentalModelPage
-from hindsight_api.engine.response_models import MemoryFact, RecallResult
+from hindsight_api.engine.response_models import MemoryFact, MinScores, RecallResult
 from hindsight_api.extensions.operation_validator import OperationValidationError
 from hindsight_api.mcp_tools import (
     _ALL_TOOLS,
@@ -2407,6 +2407,19 @@ class TestPagesTools:
         mcp = _make_mcp_server(mock_memory, {"search_pages"}, include_bank_id=True)
         await _tools(mcp)["search_pages"].fn(query="deploy", limit=500)
         assert mock_memory.search_pages.call_args.kwargs["limit"] == 50
+
+    async def test_search_passes_min_scores(self, mock_memory):
+        mcp = _make_mcp_server(mock_memory, {"search_pages"}, include_bank_id=True)
+        await _tools(mcp)["search_pages"].fn(query="deploy")
+        assert mock_memory.search_pages.call_args.kwargs["min_scores"] is None
+
+        await _tools(mcp)["search_pages"].fn(query="deploy", min_scores={"semantic": 0.5})
+        assert mock_memory.search_pages.call_args.kwargs["min_scores"] == MinScores(semantic=0.5)
+
+    async def test_search_mental_models_passes_min_scores(self, mock_memory):
+        mcp = _make_mcp_server(mock_memory, {"search_mental_models"}, include_bank_id=False)
+        await _tools(mcp)["search_mental_models"].fn(query="deploy", min_scores={"keyword": 0.1})
+        assert mock_memory.search_mental_models.call_args.kwargs["min_scores"] == MinScores(keyword=0.1)
 
     async def test_get_page_renders_markdown(self, mock_memory):
         mcp = _make_mcp_server(mock_memory, {"get_page"}, include_bank_id=True)

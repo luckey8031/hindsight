@@ -1287,9 +1287,16 @@ export class ControlPlaneClient {
   }
 
   /**
-   * Hybrid search (BM25 + vector) across a bank's pages.
+   * Hybrid search (BM25 + vector) across a bank's pages. `minScores` sets score floors: `semantic`
+   * (vector similarity, 0-1) and `keyword` (BM25), each pruning only its own search arm.
    */
-  async searchPages(bankId: string, q: string, limit = 10, filter?: PageTagFilter) {
+  async searchPages(
+    bankId: string,
+    q: string,
+    limit = 10,
+    filter?: PageTagFilter,
+    minScores?: { semantic?: number | null; keyword?: number | null }
+  ) {
     return this.fetchApi<{
       results: Array<{
         id: string;
@@ -1297,11 +1304,16 @@ export class ControlPlaneClient {
         mental_model_id: string | null;
         snippet: string;
         score: number;
+        /** Vector similarity from the semantic arm; null when that arm did not find the page. */
+        semantic?: number | null;
+        /** Raw BM25 score from the keyword arm; null when that arm did not find the page. */
+        keyword?: number | null;
         updated_at: string | null;
       }>;
       total: number;
     }>(
-      `/api/pages/search?bank_id=${encodeURIComponent(bankId)}&q=${encodeURIComponent(q)}&limit=${limit}${pageTagQuery(filter)}`
+      `/api/pages/search?bank_id=${encodeURIComponent(bankId)}&q=${encodeURIComponent(q)}&limit=${limit}${pageTagQuery(filter)}` +
+        (minScores ? `&min_scores=${encodeURIComponent(JSON.stringify(minScores))}` : "")
     );
   }
 

@@ -6258,6 +6258,18 @@ export type MentalModelSearchResult = {
    */
   score: number;
   /**
+   * Semantic
+   *
+   * Vector similarity (0-1) from the semantic arm, or null when that arm did not find it. What `min_scores.semantic` is compared against.
+   */
+  semantic?: number | null;
+  /**
+   * Keyword
+   *
+   * Raw keyword (BM25) score from the keyword arm, or null when that arm did not find it. What `min_scores.keyword` is compared against; its scale depends on the text-search backend.
+   */
+  keyword?: number | null;
+  /**
    * Updated At
    */
   updated_at?: string | null;
@@ -7462,6 +7474,18 @@ export type PageSearchResult = {
    * Rank-fusion score in 0..1, where 1.0 means every search arm placed this page first. It reflects where the page ranked for this query, not how well its text matched, so it is only comparable within one result set.
    */
   score: number;
+  /**
+   * Semantic
+   *
+   * Vector similarity (0-1) from the semantic arm, or null when that arm did not find it. What `min_scores.semantic` is compared against.
+   */
+  semantic?: number | null;
+  /**
+   * Keyword
+   *
+   * Raw keyword (BM25) score from the keyword arm, or null when that arm did not find it. What `min_scores.keyword` is compared against; its scale depends on the text-search backend.
+   */
+  keyword?: number | null;
   /**
    * Updated At
    */
@@ -12662,6 +12686,12 @@ export type SearchMentalModelsData = {
      * JSON-encoded compound tag filter, same shape as recall's `tag_groups`, e.g. `[{"or":[{"tags":["user:kate"],"match":"all_strict"},{"tags":["team"]}]}]`. Top-level groups are AND-ed, and AND-ed with `tags`.
      */
     tag_groups?: string | null;
+    /**
+     * Min Scores
+     *
+     * JSON-encoded score floors, same shape as recall's `min_scores`, e.g. `{"semantic":0.5}`. Only `semantic` (minimum vector similarity, 0-1) and `keyword` (minimum BM25 score) apply here, and each prunes only its own search arm: a page the other arm found still comes back. Page search runs no reranker, so `reranker` or `final` is a 400. Omit for no score filtering.
+     */
+    min_scores?: string | null;
   };
   url: "/v1/default/banks/{bank_id}/mental-models/search";
 };
@@ -13385,6 +13415,12 @@ export type SearchKnowledgeBaseData = {
      * JSON-encoded compound tag filter, same shape as recall's `tag_groups`, e.g. `[{"or":[{"tags":["user:kate"],"match":"all_strict"},{"tags":["team"]}]}]`. Top-level groups are AND-ed, and AND-ed with `tags`.
      */
     tag_groups?: string | null;
+    /**
+     * Min Scores
+     *
+     * JSON-encoded score floors, same shape as recall's `min_scores`, e.g. `{"semantic":0.5}`. Only `semantic` (minimum vector similarity, 0-1) and `keyword` (minimum BM25 score) apply here, and each prunes only its own search arm: a page the other arm found still comes back. Page search runs no reranker, so `reranker` or `final` is a 400. Omit for no score filtering.
+     */
+    min_scores?: string | null;
   };
   url: "/v1/default/banks/{bank_id}/knowledge-base/search";
 };
@@ -13457,6 +13493,12 @@ export type SearchPagesData = {
      * JSON-encoded compound tag filter, same shape as recall's `tag_groups`, e.g. `[{"or":[{"tags":["user:kate"],"match":"all_strict"},{"tags":["team"]}]}]`. Top-level groups are AND-ed, and AND-ed with `tags`.
      */
     tag_groups?: string | null;
+    /**
+     * Min Scores
+     *
+     * JSON-encoded score floors, same shape as recall's `min_scores`, e.g. `{"semantic":0.5}`. Only `semantic` (minimum vector similarity, 0-1) and `keyword` (minimum BM25 score) apply here, and each prunes only its own search arm: a page the other arm found still comes back. Page search runs no reranker, so `reranker` or `final` is a 400. Omit for no score filtering.
+     */
+    min_scores?: string | null;
   };
   url: "/v1/default/banks/{bank_id}/pages/search";
 };

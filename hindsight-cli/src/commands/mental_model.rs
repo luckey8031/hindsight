@@ -997,6 +997,7 @@ pub fn search(
     query: &str,
     limit: Option<u64>,
     filter: &crate::api::PageTagFilter,
+    min_scores: Option<&str>,
     verbose: bool,
     output_format: OutputFormat,
 ) -> Result<()> {
@@ -1008,7 +1009,7 @@ pub fn search(
         None
     };
 
-    let response = client.search_mental_models(bank_id, &query, limit, filter, verbose);
+    let response = client.search_mental_models(bank_id, &query, limit, filter, min_scores, verbose);
 
     if let Some(mut sp) = spinner {
         sp.finish();

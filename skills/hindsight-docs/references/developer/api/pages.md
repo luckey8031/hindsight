@@ -483,6 +483,13 @@ for (const hit of floored.results) {
 }
 ```
 
+### CLI
+
+```bash
+# Drop weak matches, so a query no page is about comes back empty
+hindsight pages search "$BANK_ID" "how do we deploy" --min-scores '{"semantic":0.5}'
+```
+
 ### Go
 
 ```go

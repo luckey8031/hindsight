@@ -1431,6 +1431,7 @@ impl ApiClient {
                 .search_pages(
                     bank_id,
                     limit,
+                    None,
                     query,
                     filter.tag_groups.as_deref(),
                     filter.tags(),
@@ -1457,6 +1458,7 @@ impl ApiClient {
                 .search_mental_models(
                     bank_id,
                     limit,
+                    None,
                     query,
                     filter.tag_groups.as_deref(),
                     filter.tags(),

@@ -75,6 +75,15 @@ for (const hit of results.results) {
 }
 // [/docs:search-pages]
 
+// [docs:search-score-floors]
+// Drop weak matches, so a query no page is about comes back empty
+const floored = await client.searchPages(BANK_ID, 'how do we deploy', { minScores: { semantic: 0.5 } });
+
+for (const hit of floored.results) {
+    console.log(`${hit.name}: semantic=${hit.semantic} keyword=${hit.keyword}`);
+}
+// [/docs:search-score-floors]
+
 // [docs:filter-by-tags]
 // Narrow the tree and search to pages carrying a tag (recall's tags / tags_match / tag_groups)
 const runbooks = await client.getPageTree(BANK_ID, { tags: ['type:runbook'], tagsMatch: 'any_strict' });

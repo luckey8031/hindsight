@@ -272,3 +272,19 @@ async def test_reranker_and_final_floors_are_refused(search, floors):
     assert exc.value.status_code == 400
     assert "semantic and min_scores.keyword" in exc.value.reason
     assert search.conn.queries == []
+
+
+@pytest.mark.asyncio
+async def test_store_owned_bank_refuses_floors(search, monkeypatch):
+    """A store that ranks pages itself hands back one fused score, with no per-arm score to put a
+    floor on, so a floor is refused rather than silently ignored."""
+    from hindsight_api.engine import memories
+    from hindsight_api.engine.memory_engine import OperationValidationError
+
+    store = SimpleNamespace(store_owned_for=lambda bank_id: True)
+    monkeypatch.setattr(memories, "get_memories", lambda: store)
+
+    with pytest.raises(OperationValidationError) as exc:
+        await search.run(enable_text_search=True, embedding=[0.1, 0.2], min_scores=MinScores(semantic=0.4))
+    assert exc.value.status_code == 400
+    assert "external store" in exc.value.reason

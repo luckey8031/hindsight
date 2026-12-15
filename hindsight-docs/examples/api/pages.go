@@ -99,6 +99,16 @@ func main() {
 	}
 	// [/docs:search-pages]
 
+	// [docs:search-score-floors]
+	// Drop weak matches, so a query no page is about comes back empty
+	floored, _, _ := client.PagesAPI.SearchPages(ctx, kpBankID).
+		Q("how do we deploy").MinScores(`{"semantic":0.5}`).Execute()
+
+	for _, hit := range floored.Results {
+		fmt.Printf("%s: semantic=%v keyword=%v\n", hit.Name, hit.GetSemantic(), hit.GetKeyword())
+	}
+	// [/docs:search-score-floors]
+
 	// [docs:filter-by-tags]
 	// Narrow the tree and search to pages carrying a tag (recall's tags / tags_match / tag_groups)
 	runbooks, _, _ := client.PagesAPI.GetPageTree(ctx, kpBankID).

@@ -78,6 +78,14 @@ for hit in results.results:
     print(f"{hit.score:.3f}  {hit.name}: {hit.snippet}")
 # [/docs:search-pages]
 
+# [docs:search-score-floors]
+# Drop weak matches, so a query no page is about comes back empty
+results = client.search_pages(BANK_ID, q="how do we deploy", min_scores={"semantic": 0.5})
+
+for hit in results.results:
+    print(f"{hit.name}: semantic={hit.semantic} keyword={hit.keyword}")
+# [/docs:search-score-floors]
+
 # [docs:filter-by-tags]
 # Narrow the tree and search to pages carrying a tag (recall's tags / tags_match / tag_groups)
 tree = client.get_page_tree(BANK_ID, tags=["type:runbook"], tags_match="any_strict")

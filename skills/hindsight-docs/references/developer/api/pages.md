@@ -462,10 +462,37 @@ This searches whole pages. To search individual memories, use [recall](./recall.
 
 Each floor only drops results from its own half of the search. A page the other half found still comes back. So a semantic floor alone empties the result only when no page shares a word with the query either. Each hit reports `semantic` and `keyword`, the scores from each half (`null` when that half did not find it), so you can pick a floor from real queries. Leave `min_scores` out to filter nothing.
 
-```bash
-curl -G "$HINDSIGHT_URL/v1/default/banks/$BANK_ID/pages/search" \
-  --data-urlencode "q=how do we deploy" \
-  --data-urlencode 'min_scores={"semantic":0.5}'
+### Python
+
+```python
+# Drop weak matches, so a query no page is about comes back empty
+results = client.search_pages(BANK_ID, q="how do we deploy", min_scores={"semantic": 0.5})
+
+for hit in results.results:
+    print(f"{hit.name}: semantic={hit.semantic} keyword={hit.keyword}")
+```
+
+### Node.js
+
+```javascript
+// Drop weak matches, so a query no page is about comes back empty
+const floored = await client.searchPages(BANK_ID, 'how do we deploy', { minScores: { semantic: 0.5 } });
+
+for (const hit of floored.results) {
+    console.log(`${hit.name}: semantic=${hit.semantic} keyword=${hit.keyword}`);
+}
+```
+
+### Go
+
+```go
+// Drop weak matches, so a query no page is about comes back empty
+floored, _, _ := client.PagesAPI.SearchPages(ctx, kpBankID).
+	Q("how do we deploy").MinScores(`{"semantic":0.5}`).Execute()
+
+for _, hit := range floored.Results {
+	fmt.Printf("%s: semantic=%v keyword=%v\n", hit.Name, hit.GetSemantic(), hit.GetKeyword())
+}
 ```
 
 Page search runs no reranker, so `reranker` and `final` are refused with a 400. `GET /mental-models/search` takes the same `min_scores`.

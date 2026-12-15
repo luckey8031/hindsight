@@ -328,11 +328,17 @@ This searches whole pages. To search individual memories, use [recall](./recall)
 
 Each floor only drops results from its own half of the search. A page the other half found still comes back. So a semantic floor alone empties the result only when no page shares a word with the query either. Each hit reports `semantic` and `keyword`, the scores from each half (`null` when that half did not find it), so you can pick a floor from real queries. Leave `min_scores` out to filter nothing.
 
-```bash
-curl -G "$HINDSIGHT_URL/v1/default/banks/$BANK_ID/pages/search" \
-  --data-urlencode "q=how do we deploy" \
-  --data-urlencode 'min_scores={"semantic":0.5}'
-```
+<Tabs>
+<TabItem value="python" label="Python">
+<CodeSnippet code={pagesPy} section="search-score-floors" language="python" />
+</TabItem>
+<TabItem value="node" label="Node.js">
+<CodeSnippet code={pagesMjs} section="search-score-floors" language="javascript" />
+</TabItem>
+<TabItem value="go" label="Go">
+<CodeSnippet code={pagesGo} section="search-score-floors" language="go" />
+</TabItem>
+</Tabs>
 
 Page search runs no reranker, so `reranker` and `final` are refused with a 400. `GET /mental-models/search` takes the same `min_scores`.
 

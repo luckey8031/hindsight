@@ -3926,6 +3926,50 @@ def _extract_facts_chunks(
     return ExtractionResult(extracted_facts, chunks_metadata, TokenUsage())
 
 
+async def _extract_facts_episodes(contents: list[RetainContent], llm_config, config) -> ExtractionResult:
+    """episodes mode: each content item is a whole session (the orchestrator does not chunk it in this mode);
+    see `episodes.py`. One chunk per content item, holding the whole body."""
+    from . import episodes
+
+    usage = TokenUsage()
+
+    async def ask(prompt: str, model: type[BaseModel], scope: str) -> Any:
+        nonlocal usage
+        r = await llm_config.call(
+            messages=[{"role": "user", "content": prompt}],
+            response_format=model,
+            scope=scope,
+            max_completion_tokens=config.retain_max_completion_tokens,
+        )
+        usage = usage + r.usage
+        return r.content if isinstance(r.content, model) else model.model_validate(r.content)
+
+    found = await asyncio.gather(*(episodes.extract_episodes(c.content, c.context, ask) for c in contents))
+    facts: list[ExtractedFactType] = []
+    chunks: list[ChunkMetadata] = []
+    for i, (content, eps) in enumerate(zip(contents, found)):
+        chunks.append(ChunkMetadata(chunk_text=content.content, fact_count=len(eps), content_index=i, chunk_index=i))
+        facts += [
+            ExtractedFactType(
+                fact_text=f.text,
+                fact_type=f.fact_type,
+                entities=f.entities,
+                content_index=i,
+                chunk_index=i,
+                context=content.context,
+                mentioned_at=content.event_date,
+                metadata=content.metadata,
+                tags=content.tags,
+                observation_scopes=content.observation_scopes,
+            )
+            for f in eps
+        ]
+    _add_temporal_offsets(facts, contents)
+    _inject_label_tags(facts, config)
+    _apply_default_observation_scopes(facts, config)
+    return ExtractionResult(facts, chunks, usage)
+
+
 async def extract_facts_from_contents(
     contents: list[RetainContent],
     llm_config,
@@ -3967,6 +4011,8 @@ async def extract_facts_from_contents(
     # Must come before the batch-API check so no LLM queue/locks are acquired
     if config.retain_extraction_mode == "chunks":
         return _extract_facts_chunks(contents, config)
+    if config.retain_extraction_mode == "episodes":
+        return await _extract_facts_episodes(contents, llm_config, config)
 
     # Route to batch API if enabled
     if config.retain_batch_enabled:

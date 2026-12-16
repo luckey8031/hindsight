@@ -70,6 +70,21 @@ class MemoryDefenseAllBlockedError(Exception):
         super().__init__(f"all {len(violations)} items blocked by Memory Defense policy")
 
 
+# `episodes` extraction reads a whole session at once (see engine/retain/episodes.py), so the document is not
+# chunked: one chunk per document. ponytail: a document over this size is still cut, each part read alone.
+_EPISODES_DOCUMENT_CHARS = 2_000_000
+
+
+def _chunk_size(config: Any) -> int:
+    return _EPISODES_DOCUMENT_CHARS if config.retain_extraction_mode == "episodes" else config.retain_chunk_size
+
+
+def _structured_chunk_size(config: Any) -> int:
+    if config.retain_extraction_mode == "episodes":
+        return _EPISODES_DOCUMENT_CHARS
+    return config.retain_structured_chunk_size
+
+
 async def _oracle_append_operation_metadata(
     conn: Any,
     table: str,
@@ -2272,8 +2287,8 @@ async def retain_batch(
     # handed the wrong config (StaticConfigProxy raises ConfigFieldAccessError,
     # an AttributeError subclass, for bank-configurable fields) — which re-chunks
     # at different boundaries and makes every stored chunk look changed. Fail loud.
-    chunk_size = config.retain_chunk_size
-    structured_chunk_size = config.retain_structured_chunk_size
+    chunk_size = _chunk_size(config)
+    structured_chunk_size = _structured_chunk_size(config)
     # Same reasoning for the image cap: it moves chunk boundaries in exactly the
     # same way, so it must come from this resolved config too.
     max_attachments_per_chunk = config.retain_max_attachments_per_chunk
@@ -5268,8 +5283,8 @@ def _chunk_contents_for_delta(contents: list[RetainContent], config) -> dict[int
     result = {}
     global_chunk_idx = 0
     # Same resolved-config invariant as the streaming path — see the note there.
-    chunk_size = config.retain_chunk_size
-    structured_chunk_size = config.retain_structured_chunk_size
+    chunk_size = _chunk_size(config)
+    structured_chunk_size = _structured_chunk_size(config)
     for content in contents:
         chunks = fact_extraction.chunk_text(
             content.content,

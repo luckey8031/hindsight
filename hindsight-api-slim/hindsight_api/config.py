@@ -974,6 +974,7 @@ ENV_RETAIN_CHUNK_CONTEXT_TOKENS = "HINDSIGHT_API_RETAIN_CHUNK_CONTEXT_TOKENS"
 ENV_RETAIN_EXTRACT_CAUSAL_LINKS = "HINDSIGHT_API_RETAIN_EXTRACT_CAUSAL_LINKS"
 ENV_RETAIN_OPTIONAL_FACT_DIMENSIONS = "HINDSIGHT_API_RETAIN_OPTIONAL_FACT_DIMENSIONS"
 ENV_RETAIN_EXTRACTION_MODE = "HINDSIGHT_API_RETAIN_EXTRACTION_MODE"
+ENV_RETAIN_READER = "HINDSIGHT_API_RETAIN_READER"
 ENV_RETAIN_MISSION = "HINDSIGHT_API_RETAIN_MISSION"
 ENV_RETAIN_CUSTOM_INSTRUCTIONS = "HINDSIGHT_API_RETAIN_CUSTOM_INSTRUCTIONS"
 ENV_RETAIN_DEFAULT_STRATEGY = "HINDSIGHT_API_RETAIN_DEFAULT_STRATEGY"
@@ -2122,6 +2123,11 @@ DEFAULT_RETAIN_EXTRACT_CAUSAL_LINKS = True  # Extract causal links between facts
 DEFAULT_RETAIN_OPTIONAL_FACT_DIMENSIONS = False
 DEFAULT_RETAIN_EXTRACTION_MODE = "concise"  # Extraction mode: "concise", "verbose", or "custom"
 RETAIN_EXTRACTION_MODES = ("concise", "verbose", "custom", "verbatim", "chunks", "episodes")  # Allowed extraction modes
+# How retain reads a document before extraction (experimental). "chunks": cut it into retain_chunk_size pieces.
+# "rlm": a conversation is split into whole pieces of work from a one-line-per-turn outline, and each piece is
+# extracted whole (engine/retain/episodes.py). Separate from the extraction mode, which decides what is written.
+RETAIN_READERS = ("chunks", "rlm")
+DEFAULT_RETAIN_READER = "chunks"
 DEFAULT_RETAIN_MISSION = None  # Declarative spec of what to retain (injected into any extraction mode)
 DEFAULT_RETAIN_CUSTOM_INSTRUCTIONS = None  # Custom extraction guidelines (only used when mode="custom")
 DEFAULT_RETAIN_DEFAULT_STRATEGY = None  # Default strategy name (None = no strategy override)
@@ -2913,6 +2919,13 @@ def _parse_optional_choice(name: str, raw: str | None, allowed: frozenset[str]) 
         values = ", ".join(sorted(allowed))
         raise ValueError(f"{name} must be one of {values}, got {raw!r}")
     return normalized
+
+
+def _validate_retain_reader(reader: str) -> str:
+    reader = reader.lower().strip()
+    if reader not in RETAIN_READERS:
+        raise ValueError(f"Invalid retain reader '{reader}', must be one of {RETAIN_READERS}")
+    return reader
 
 
 def _validate_extraction_mode(mode: str) -> str:
@@ -4230,6 +4243,7 @@ class HindsightConfig:
     retain_extract_causal_links: bool
     retain_optional_fact_dimensions: bool
     retain_extraction_mode: str
+    retain_reader: str
     retain_mission: str | None
     retain_custom_instructions: str | None
     retain_default_strategy: str | None
@@ -4794,6 +4808,7 @@ class HindsightConfig:
         "retain_chunk_size",
         "retain_structured_chunk_size",
         "retain_extraction_mode",
+        "retain_reader",
         "retain_mission",
         "retain_custom_instructions",
         "retain_default_strategy",
@@ -6154,6 +6169,7 @@ class HindsightConfig:
             retain_extraction_mode=_validate_extraction_mode(
                 os.getenv(ENV_RETAIN_EXTRACTION_MODE, DEFAULT_RETAIN_EXTRACTION_MODE)
             ),
+            retain_reader=_validate_retain_reader(os.getenv(ENV_RETAIN_READER, DEFAULT_RETAIN_READER)),
             retain_mission=os.getenv(ENV_RETAIN_MISSION) or DEFAULT_RETAIN_MISSION,
             retain_custom_instructions=os.getenv(ENV_RETAIN_CUSTOM_INSTRUCTIONS) or DEFAULT_RETAIN_CUSTOM_INSTRUCTIONS,
             retain_default_strategy=os.getenv(ENV_RETAIN_DEFAULT_STRATEGY) or DEFAULT_RETAIN_DEFAULT_STRATEGY,

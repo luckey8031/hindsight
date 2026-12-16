@@ -27,12 +27,13 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TypeVar
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 PIECE_CHAR_CAP = 40_000  # one extract call never reads more than this; a longer piece is cut
 OUTLINE_HEAD_CHARS = 160  # how much of each turn the split call sees
 REPEATED_LINE_TURNS = 5  # a line in this many turns is boilerplate (rules, schemas re-sent every turn)
 MIN_PIECE_TURNS = 3
+EXTRACT_CONCURRENCY = 8  # extract calls in flight per document
 
 M = TypeVar("M", bound=BaseModel)
 AskFn = Callable[[str, type[M], str], Awaitable[M]]
@@ -42,6 +43,7 @@ AskFn = Callable[[str, type[M], str], Awaitable[M]]
 class Turn:
     role: str
     text: str
+    at: str = ""  # the turn's timestamp when the transcript carries one: dates must survive into the episode
 
 
 @dataclass
@@ -54,7 +56,7 @@ class EpisodeFact:
 def parse_turns(content: str) -> list[Turn]:
     """JSON-lines turns, minus lines repeated across many turns after their first appearance, runs of spaces
     collapsed (padded result tables). Not a conversation: the whole text is one turn."""
-    raw: list[tuple[str, str]] = []
+    raw: list[Turn] = []
     for line in content.splitlines():
         if not line.strip():
             continue
@@ -64,26 +66,27 @@ def parse_turns(content: str) -> list[Turn]:
             return [Turn("document", content)]
         if not isinstance(obj, dict) or "content" not in obj:
             return [Turn("document", content)]
-        raw.append((str(obj.get("role", "unknown")), str(obj["content"])))
-    seen_in = Counter(ln for _, t in raw for ln in set(t.splitlines()) if ln.strip())
+        raw.append(Turn(str(obj.get("role", "unknown")), str(obj["content"]), str(obj.get("timestamp") or "")))
+    seen_in = Counter(ln for t in raw for ln in set(t.text.splitlines()) if ln.strip())
     shown: set[str] = set()
     turns = []
-    for role, text in raw:
+    for t in raw:
         keep = []
-        for ln in text.splitlines():
+        for ln in t.text.splitlines():
             if seen_in[ln] >= REPEATED_LINE_TURNS:
                 if ln in shown:
                     continue
                 shown.add(ln)
             if ln.strip():
                 keep.append(re.sub(r" {2,}", " ", ln).rstrip())
-        turns.append(Turn(role, "\n".join(keep)))
+        turns.append(Turn(t.role, "\n".join(keep), t.at))
     return turns or [Turn("document", content)]
 
 
 def outline(turns: list[Turn]) -> str:
     return "\n".join(
-        f"#{i} {t.role[:1].upper()} {len(t.text)}c | {' '.join(t.text.split())[:OUTLINE_HEAD_CHARS]}"
+        f"#{i} {t.role[:1].upper()}{f' {t.at[:16]}' if t.at else ''} {len(t.text)}c | "
+        f"{' '.join(t.text.split())[:OUTLINE_HEAD_CHARS]}"
         for i, t in enumerate(turns)
     )
 
@@ -93,7 +96,14 @@ def pieces_from_starts(turns: list[Turn], starts: list[int]) -> list[list[int]]:
     before them, and any piece over PIECE_CHAR_CAP cut so one call never reads too much."""
     n = len(turns)
     bounds = sorted({0, *(i for i in starts if 0 < i < n)}) + [n]
-    bounds = [b for k, b in enumerate(bounds) if k in (0, len(bounds) - 1) or bounds[k + 1] - b >= MIN_PIECE_TURNS]
+    # A piece under MIN_PIECE_TURNS joins the piece before it: it is almost always a verdict/reflection tail cut off
+    # its task. The first piece has none before it, so it joins the next: a session's header line (the REF-ID turn
+    # the sessions API writes) split off alone left a piece with nothing to extract.
+    while len(bounds) > 2:
+        short = next((k for k in range(len(bounds) - 1) if bounds[k + 1] - bounds[k] < MIN_PIECE_TURNS), None)
+        if short is None:
+            break
+        del bounds[1 if short == 0 else short]
     pieces: list[list[int]] = []
     for a, b in zip(bounds, bounds[1:]):
         cur: list[int] = []
@@ -110,7 +120,10 @@ def pieces_from_starts(turns: list[Turn], starts: list[int]) -> list[list[int]]:
 
 
 def render_turns(turns: list[Turn], ids: list[int]) -> str:
-    return "\n\n".join(f"#{i} {turns[i].role}:\n{turns[i].text[:PIECE_CHAR_CAP]}" for i in ids)
+    return "\n\n".join(
+        f"#{i} {turns[i].role}{f' at {turns[i].at}' if turns[i].at else ''}:\n{turns[i].text[:PIECE_CHAR_CAP]}"
+        for i in ids
+    )
 
 
 class Split(BaseModel):
@@ -140,6 +153,15 @@ class Episode(BaseModel):
     )
     entities: list[str] = Field(description="tables, columns, files, commands and values a later task would search by")
 
+    @field_validator("steps", "observed", "agent_explanations", "leads", "world", "entities", mode="before")
+    @classmethod
+    def _items_as_text(cls, v: object) -> object:
+        """Smaller models (gemma-4 on a 900k-char session) sometimes nest an object where a line of text belongs:
+        keep it as its JSON text rather than failing the whole retain."""
+        if isinstance(v, list):
+            return [x if isinstance(x, str) else json.dumps(x, ensure_ascii=False) for x in v]
+        return v
+
 
 class Episodes(BaseModel):
     episodes: list[Episode]
@@ -167,7 +189,8 @@ EXTRACT_PROMPT = """You turn part of an AI agent's work session into memory. Fil
 turns (usually one). A later agent will read each episode alone, with no transcript, so use exact names, numbers, \
 commands, queries, tables, columns and files. Keep the fields apart: what the session SHOWS goes in steps / \
 observed / world; what the agent only SAID about why goes in agent_explanations; your own reading of the numbers \
-goes in leads. Nothing here is a confirmed cause. Skip rules repeated every turn and bookkeeping.
+goes in leads. Nothing here is a confirmed cause. Keep the dates the turns carry ("at ...") with the steps and \
+outcome they belong to, as absolute dates. Skip rules repeated every turn and bookkeeping.
 {context}
 TURNS:
 {turns}"""
@@ -205,21 +228,48 @@ def render_lesson(lesson: Lesson, episodes: list[Episode]) -> str:
     return text
 
 
+def reads_whole_document(config: object) -> bool:
+    """Whether retain must hand extraction the whole document rather than retain_chunk_size chunks: the rlm reader
+    splits it itself, and the episodes writer always reads that way."""
+    return (
+        getattr(config, "retain_extraction_mode", None) == "episodes" or getattr(config, "retain_reader", None) == "rlm"
+    )
+
+
+async def split_pieces(turns: list[Turn], ask: AskFn) -> list[list[int]]:
+    """The rlm reader: one call reads the outline and says where each piece of work starts; the code turns that
+    into consecutive pieces. Shared by every writer (episodes, or the ordinary fact extraction per piece)."""
+    if len(turns) < 2 * MIN_PIECE_TURNS:
+        return [list(range(len(turns)))]
+    split = await ask(SPLIT_PROMPT.format(n=len(turns), outline=outline(turns)), Split, "retain_rlm_split")
+    return pieces_from_starts(turns, split.starts)
+
+
+async def piece_texts(content: str, ask: AskFn) -> list[str]:
+    """The rlm reader for writers that take plain text: each piece is the document's own lines for its turns
+    (unchanged, timestamps and all). A document that is not a JSON-lines conversation is one piece."""
+    lines = [ln for ln in content.splitlines() if ln.strip()]
+    turns = parse_turns(content)
+    if len(turns) != len(lines) or turns[0].role == "document":
+        return [content]
+    return ["\n".join(lines[i] for i in p) for p in await split_pieces(turns, ask)]
+
+
 async def extract_episodes(content: str, context: str, ask: AskFn) -> list[EpisodeFact]:
     """The whole pipeline for one document. `ask(prompt, response_model, scope)` makes one LLM call."""
     turns = parse_turns(content)
-    if len(turns) < 2 * MIN_PIECE_TURNS:
-        pieces = [list(range(len(turns)))]
-    else:
-        split = await ask(SPLIT_PROMPT.format(n=len(turns), outline=outline(turns)), Split, "retain_episodes_split")
-        pieces = pieces_from_starts(turns, split.starts)
+    pieces = await split_pieces(turns, ask)
     ctx = f"\nWhat this document is: {context}\n" if context else ""
-    results = await asyncio.gather(
-        *(
-            ask(EXTRACT_PROMPT.format(context=ctx, turns=render_turns(turns, p)), Episodes, "retain_episodes_extract")
-            for p in pieces
-        )
-    )
+    # A long session has dozens of pieces: firing them all at once got the shared gateway's 429s (CL-Bench,
+    # 900k chars). Created here, per call, so it binds to the running loop.
+    gate = asyncio.Semaphore(EXTRACT_CONCURRENCY)
+
+    async def extract(p: list[int]) -> Episodes:
+        async with gate:
+            prompt = EXTRACT_PROMPT.format(context=ctx, turns=render_turns(turns, p))
+            return await ask(prompt, Episodes, "retain_episodes_extract")
+
+    results = await asyncio.gather(*(extract(p) for p in pieces))
     episodes = [e for r in results for e in r.episodes]
     facts = [EpisodeFact(render_episode(e), "experience", e.entities) for e in episodes]
     facts += [EpisodeFact(w, "world", e.entities) for e in episodes for w in e.world]

@@ -835,6 +835,7 @@ from .retain.attachment_content import (
 )
 from .retain.embedding_processing import format_readable_date
 from .retain.embedding_utils import EmbeddingsUnavailableError
+from .retain.episodes import reads_whole_document
 from .retain.fact_storage import _normalize_scopes
 from .retain.fold import FoldMemberRef
 from .retain.types import RetainBatchResult, RetainContentDict, merge_processed_content_tokens
@@ -8151,7 +8152,15 @@ class MemoryEngine(MemoryEngineInterface):
         # Postgres keeps splitting. Its writes really are per sub-batch, so the bound is real there.
         # Except for an append whose text is stored already: what is left to do is read from the
         # stored body, and slicing the item would put its text on that body again (#7444).
-        if retain_session is None and total_tokens > tokens_per_batch and not await self._is_applied_append(contents):
+        if (
+            retain_session is None
+            and total_tokens > tokens_per_batch
+            and not await self._is_applied_append(contents)
+            # The rlm reader and the episodes writer read a whole session at once: slicing it here would hand it ~3k-char pieces,
+            # one after another (seen on a 900k-char CL-Bench session: 433 slices). Checked last, so the config
+            # is resolved only for a retain that would otherwise be split.
+            and not reads_whole_document(await self._resolve_retain_config(bank_id, request_context, strategy))
+        ):
             # Split into smaller batches based on token count
             logger.info(
                 f"Large batch detected ({total_tokens:,} tokens from {len(contents)} items). Splitting into sub-batches of ~{tokens_per_batch:,} tokens each..."

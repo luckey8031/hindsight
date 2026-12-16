@@ -70,19 +70,18 @@ class MemoryDefenseAllBlockedError(Exception):
         super().__init__(f"all {len(violations)} items blocked by Memory Defense policy")
 
 
-# `episodes` extraction reads a whole session at once (see engine/retain/episodes.py), so the document is not
-# chunked: one chunk per document. ponytail: a document over this size is still cut, each part read alone.
+# The rlm reader and the episodes writer read a whole session at once (see engine/retain/episodes.py), so the
+# document is not chunked here: one chunk per document. ponytail: a document over this size is still cut, each part read alone.
+
 _EPISODES_DOCUMENT_CHARS = 2_000_000
 
 
 def _chunk_size(config: Any) -> int:
-    return _EPISODES_DOCUMENT_CHARS if config.retain_extraction_mode == "episodes" else config.retain_chunk_size
+    return _EPISODES_DOCUMENT_CHARS if reads_whole_document(config) else config.retain_chunk_size
 
 
 def _structured_chunk_size(config: Any) -> int:
-    if config.retain_extraction_mode == "episodes":
-        return _EPISODES_DOCUMENT_CHARS
-    return config.retain_structured_chunk_size
+    return _EPISODES_DOCUMENT_CHARS if reads_whole_document(config) else config.retain_structured_chunk_size
 
 
 async def _oracle_append_operation_metadata(
@@ -579,6 +578,7 @@ from . import (
 from . import timing as _timing
 from .embedding_coalescer import CoalescingEmbedder
 from .entity_labels import label_tag_keys
+from .episodes import reads_whole_document
 from .memory_budget import PRODUCER_WAITING, RetainMemoryBudget, estimate_chunk_bytes
 from .types import (
     CausalRelation,

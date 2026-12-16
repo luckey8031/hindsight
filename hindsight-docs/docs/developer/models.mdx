@@ -1747,6 +1747,21 @@ export HINDSIGHT_API_DECISION_MODEL_API_KEY=your-typesafe-key
 
 </ProviderSetup>
 
+### Nace Drex {#decision-drex}
+
+[Drex](https://console.nace.ai/docs/drex) from Nace, on the same System One API through the `typesafe` provider. Used by recall, consolidation, reflect and pages. Text only for now: leave `HINDSIGHT_API_DECISION_MODEL_VISION` off.
+
+<ProviderSetup>
+
+```bash
+export HINDSIGHT_API_DECISION_MODEL_PROVIDER=typesafe
+export HINDSIGHT_API_DECISION_MODEL_BASE_URL=https://console.nace.ai
+export HINDSIGHT_API_DECISION_MODEL_MODEL=drex-latest
+export HINDSIGHT_API_DECISION_MODEL_API_KEY=your-nace-key
+```
+
+</ProviderSetup>
+
 ### Cloudflare Clef {#decision-cloudflare}
 
 [Clef](https://blog.cloudflare.com/clef-decision-models) on Workers AI, `clef` or `clef-flash`. Used by every operation: recall, consolidation, reflect and pages.
